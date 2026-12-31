@@ -3,7 +3,7 @@
    and names the two ntfy channels. data.enc is the encrypted list the scheduled scan writes. */
 {
 const $=i=>document.getElementById(i),app=$('app'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const NTFY='https://ntfy.sh',enc=new TextEncoder(),dec=new TextDecoder();
+const NTFY='https://ntfy.sh',BOX='https://firestore.googleapis.com/v1/projects/job-lookout-e7480/databases/(default)/documents/box/',enc=new TextEncoder(),dec=new TextDecoder();
 const OPT={hours:[['full','Full time'],['part','Part time'],['seasonal','Seasonal']],shifts:[['days','Days'],['evenings','Evenings'],['nights','Nights'],['weekends','Weekends']],
 towns:[['Billings','Billings'],['Lockwood','Lockwood'],['Laurel','Laurel'],['Huntley','Huntley'],['Shepherd','Shepherd'],['Worden','Worden'],['Park City','Park City'],['Columbus','Columbus'],['Hardin','Hardin'],['Remote','Work from home']]};
 const TIER={3:'Apply for this now!',2:'Worth a good look',1:'Ehh, you might like this, take a look'};
@@ -24,11 +24,10 @@ const pipe=async(u,s)=>new Uint8Array(await new Response(new Blob([u]).stream().
 async function seal(o){let u=enc.encode(JSON.stringify(o)),z=0;if(self.CompressionStream){u=await pipe(u,new CompressionStream('deflate'));z=1}
   const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,u)),out=new Uint8Array(13+c.length);out[0]=z;out.set(iv,1);out.set(c,13);return b64(out)}
 async function open(s){const u=un64(s.trim());let d=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(1,13)},key,u.slice(13)));if(u[0])d=await pipe(d,new DecompressionStream('deflate'));return JSON.parse(dec.decode(d))}
-async function send(o){const s=await seal(o),id=b64(crypto.getRandomValues(new Uint8Array(6))),n=Math.ceil(s.length/3000);
-  for(let i=0;i<n;i++){const r=await fetch(NTFY+'/'+sync,{method:'POST',body:`v1.${id}.${i}.${n}.${s.slice(i*3000,i*3000+3000)}`});if(!r.ok)throw new Error(r.status)}}
-async function pending(){const r=await fetch(`${NTFY}/${sync}/json?poll=1&since=all`);if(!r.ok)return[];const g={},out=[];
-  for(const l of(await r.text()).split('\n')){if(!l)continue;const m=/^v1\.([\w-]+)\.(\d+)\.(\d+)\.([\w-]+)$/.exec(JSON.parse(l).message||'');if(m)(g[m[1]]??=[])[m[2]]=m[4],g[m[1]].n=+m[3]}
-  for(const x of Object.values(g))if(x.filter(Boolean).length===x.n)try{out.push(await open(x.join('')))}catch{}return out}
+/* The drop box: one scrambled document per personal link. The scan reads it; nobody can list the boxes. */
+async function readBox(){const r=await fetch(BOX+sync,{cache:'no-store'});if(r.status===404)return null;if(!r.ok)throw new Error(r.status);const v=(await r.json()).fields?.v?.stringValue;try{return v?await open(v):null}catch{return null}}
+async function send(){const o=await readBox();if(o)merge(o);keep();
+  const r=await fetch(BOX+sync,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{v:{stringValue:await seal({profile:p.done?p:null,marks})}}})});if(!r.ok)throw new Error(r.status)}
 const keep=()=>ls.set('jl-state',JSON.stringify({p,marks,tested}));
 function merge(o){if(o.profile&&(o.profile.updatedAt||'')>(p.updatedAt||''))p={...blank,...o.profile};for(const[k,m]of Object.entries(o.marks||{}))if(!marks[k]||m.at>marks[k].at)marks[k]=m}
 /* Same scoring as the scan uses to decide alerts. */
@@ -78,14 +77,14 @@ const STEP=[()=>`<h1>${edit?'Your résumé':'Let’s find you a job'}</h1><p cla
 ()=>`<h1>Get a buzz for good ones</h1><p class="soft">A free app called ntfy makes your phone buzz. No account needed.</p><ol>
   <li><h2>Get the app</h2><div class="row">${android?'':'<a class="btn" target="_blank" rel="noopener" href="https://apps.apple.com/us/app/ntfy/id1625396347">App Store</a>'}${iphone?'':'<a class="btn" target="_blank" rel="noopener" href="https://play.google.com/store/apps/details?id=io.heckel.ntfy">Google Play</a>'}</div><p class="soft">Open it once and allow notifications.</p></li>
   <li><h2>Connect it</h2>${android?`<a class="btn go" href="ntfy://ntfy.sh/${alerts}?display=Job%20lookout">Connect ntfy</a><p class="soft">Didn’t open? Copy this name, tap + in ntfy and paste it.</p>`:'<p>Copy this name. In ntfy, tap <b>+</b>, paste it and tap Subscribe.</p>'}<code id="topic">${alerts}</code><button id="copy">Copy the name</button></li>
-  <li><h2>Try it</h2><button id="test">Send me a test buzz</button><p id="tmsg" role="status"></p></li></ol>
+  <li><h2>Try it</h2><p>In ntfy, open the name you just added. Tap the <b>⋮</b> or <b>…</b> menu, then <b>Send test notification</b>. Your phone should buzz.</p><button id="test">Check it’s connected</button><p id="tmsg" role="status"></p></li></ol>
   <label for="level">Buzz me for</label><select id="level" data-t="level">${Object.entries(LEVEL).map(([k,v])=>`<option value="${k}" ${p.level===k?'selected':''}>${v}</option>`).join('')}</select>${foot('Finish')}`];
 function render(top){const setup=!p.done||edit;document.body.classList.toggle('setup',setup);app.innerHTML=setup?bar()+STEP[step]():{jobs:home,saved,settings}[view]();
   $('nav').hidden=setup;$('nav').innerHTML=[['jobs','Jobs'],['saved','Saved'],['settings','Settings']].map(([v,n])=>`<button data-view="${v}" ${v===view?'aria-current="page"':''}>${n}</button>`).join('');if(top){scrollTo(0,0);app.focus({preventScroll:true})}}
 let tt;function toast(h,ms=5000){clearTimeout(tt);$('toast').innerHTML=h;$('toast').hidden=false;tt=setTimeout(()=>$('toast').hidden=true,ms)}
 const scrub=t=>t.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g,'[email removed]').replace(/(\+?1[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}\b/g,'[phone removed]').slice(0,12000);
-async function save(){p.resume=scrub(p.resume);p.updatedAt=new Date().toISOString();keep();await send({profile:p,marks})}
-let mt;function mark(id,s,why){marks[id]={state:s,why:why||'',at:new Date().toISOString()};keep();render();clearTimeout(mt);mt=setTimeout(()=>send({marks}).then(()=>ls.set('jl-unsent',''),()=>ls.set('jl-unsent','1')),2500);ls.set('jl-unsent','1')}
+async function save(){p.resume=scrub(p.resume);p.updatedAt=new Date().toISOString();keep();await send()}
+let mt;function mark(id,s,why){marks[id]={state:s,why:why||'',at:new Date().toISOString()};keep();render();clearTimeout(mt);mt=setTimeout(()=>send().then(()=>ls.set('jl-unsent',''),()=>ls.set('jl-unsent','1')),2500);ls.set('jl-unsent','1')}
 let before;
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.view){view=d.view;return render(1)}
@@ -99,7 +98,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   if(b.id==='pick')return $('file').click();
   if(b.id==='unpick'){p.resume='';p.file='';p.rid=new Date().toISOString();keep();render();$('fmsg').textContent=edit?'Removed. Tap Save to keep it that way.':'Removed.';return $('pick').focus()}
   if(b.id==='copy')return navigator.clipboard.writeText(alerts).then(()=>b.textContent='Copied',()=>{getSelection().selectAllChildren($('topic'));b.textContent='Press Copy'});
-  if(b.id==='test'){b.disabled=true;$('tmsg').textContent='Sending…';try{const r=await fetch(NTFY,{method:'POST',body:JSON.stringify({topic:alerts,title:'It works!',message:'Job lookout will buzz you like this when a good job turns up.',priority:4})});if(!r.ok)throw 0;tested=true;keep();$('tmsg').textContent='Sent. No buzz within a minute? Check that ntfy has the exact name above and that notifications are allowed.'}catch{$('tmsg').textContent='That didn’t send. Wait a minute and try again.'}b.disabled=false;return}
+  if(b.id==='test'){b.disabled=true;$('tmsg').textContent='Looking…';let hit=false,bad=false;
+    for(let i=0;i<5&&!hit&&$('tmsg');i++){if(i)await new Promise(f=>setTimeout(f,2000));try{const r=await fetch(`${NTFY}/${alerts}/json?poll=1&since=10m`,{cache:'no-store'});if(!r.ok)throw 0;hit=(await r.text()).split('\n').some(l=>{const m=l?JSON.parse(l):{};return m.event==='message'&&!m.click});bad=false}catch{bad=true}}
+    if(!$('tmsg'))return;if(hit){tested=true;keep()}$('tmsg').textContent=hit?'Connected! The test came through under the right name.':bad?'Couldn’t check just now. Check your signal and try again.':'Nothing has come through under this name yet. Make sure the name in ntfy matches the one above exactly, then send the test again.';b.disabled=false;return}
   if(b.id==='back'){step--;return render(1)}
   if(b.id==='cancel'){p=JSON.parse(before);keep();edit=false;return render(1)}
   if(b.id==='next'){if(!edit&&step<2){step++;keep();return render(1)}
@@ -114,8 +115,8 @@ app.addEventListener('change',async e=>{if(e.target.id!=='file')return;const f=e
     t=t.replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n').trim();if(t.length<40)throw 0;p.resume=scrub(t);p.file=f.name.slice(0,60);p.rid=new Date().toISOString();keep();render()}
   catch{$('fmsg').textContent='Couldn’t read that one. If it’s a scan or photo, paste the text instead.'}});
 async function load(){try{const r=await fetch('data.enc?'+Date.now(),{cache:'no-store'});if(r.ok){const s=(await r.text()).trim();if(s){data={jobs:[],...await open(s)};merge(data)}}}catch{}
-  try{for(const o of await pending())merge(o)}catch{}
-  if(p.done&&(p.updatedAt>(data.profile?.updatedAt||'')||ls.get('jl-unsent')))try{const seen=(await pending()).some(o=>o.profile?.updatedAt===p.updatedAt);if(!seen||ls.get('jl-unsent')){await send({profile:p,marks});ls.set('jl-unsent','')}}catch{}
+  try{const o=await readBox();if(o)merge(o);
+    if(p.done&&(!o||p.updatedAt>(o.profile?.updatedAt||'')||ls.get('jl-unsent'))){await send();ls.set('jl-unsent','')}}catch{}
   keep();if(!edit)render()}
 async function start(){const m=/[#&]k=([\w-]{43})/.exec(location.hash),s=m?.[1]||ls.get('jl-key');
   if(!s){app.innerHTML='<h1>Open your personal link</h1><p>This page needs the full link you were sent. Open it from that message, or from the icon on your home screen.</p>';return}

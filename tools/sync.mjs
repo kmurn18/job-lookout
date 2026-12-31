@@ -1,12 +1,12 @@
 // Used by the scheduled scan. Secret comes from the JL_SECRET environment variable and is never written to this repository.
-//   node tools/sync.mjs pull state.json   decrypt data.enc plus anything newly sent from the phone
+//   node tools/sync.mjs pull state.json   decrypt data.enc plus whatever the phone left in the drop box (Firestore)
 //   node tools/sync.mjs push state.json   encrypt state.json into data.enc
-//   node tools/sync.mjs topics            print the channel names
+//   node tools/sync.mjs topics            print the drop box and alert names
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {webcrypto as c,randomBytes} from 'node:crypto';
 import {deflateSync,inflateSync} from 'node:zlib';
 import {execFileSync} from 'node:child_process';
-const NTFY=process.env.JL_NTFY||'https://ntfy.sh',[cmd,file]=process.argv.slice(2),enc=new TextEncoder();
+const BOX=process.env.JL_BOX||'https://firestore.googleapis.com/v1/projects/job-lookout-e7480/databases/(default)/documents/box/',[cmd,file]=process.argv.slice(2),enc=new TextEncoder();
 const raw=Buffer.from(process.env.JL_SECRET||'','base64url');if(raw.length!==32)throw Error('JL_SECRET is missing or wrong');
 const base=await c.subtle.importKey('raw',raw,'HKDF',false,['deriveBits','deriveKey']),h=i=>({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(),info:enc.encode(i)});
 const key=await c.subtle.deriveKey(h('data'),base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
@@ -17,9 +17,11 @@ const data=new URL('../data.enc',import.meta.url);
 if(cmd==='topics')console.log(JSON.stringify({sync,alerts}));
 else if(cmd==='pull'){
   const st={profile:null,marks:{},jobs:[],about:null,scan:null,...(existsSync(data)&&readFileSync(data,'utf8').trim()?await open(readFileSync(data,'utf8')):{})};
-  const text=execFileSync('curl',['-sS','--fail','-m','30',`${NTFY}/${sync}/json?poll=1&since=all`],{encoding:'utf8',maxBuffer:5e7}),g={};let news=0,swapped=false;
-  for(const l of text.split('\n')){if(!l)continue;const m=/^v1\.([\w-]+)\.(\d+)\.(\d+)\.([\w-]+)$/.exec(JSON.parse(l).message||'');if(m){(g[m[1]]??=[])[m[2]]=m[4];g[m[1]].n=+m[3]}}
-  for(const x of Object.values(g)){if(x.filter(Boolean).length!==x.n)continue;let o;try{o=await open(x.join(''))}catch{continue}
+  let news=0,swapped=false;
+  const res=execFileSync('curl',['-sS','-m','30','-w','\n%{http_code}',BOX+sync],{encoding:'utf8',maxBuffer:5e7}),cut=res.lastIndexOf('\n'),code=res.slice(cut+1).trim();
+  if(code!=='200'&&code!=='404')throw Error('The drop box answered HTTP '+code);
+  const v=code==='200'&&JSON.parse(res.slice(0,cut)).fields?.v?.stringValue;
+  if(v){const o=await open(v);
     if(o.profile&&(o.profile.updatedAt||'')>(st.profile?.updatedAt||'')){
       // A different résumé: drop matches made for the old one, except jobs that were saved or applied to.
       if(st.profile&&(o.profile.rid||'')!==(st.profile.rid||''))swapped=true;
