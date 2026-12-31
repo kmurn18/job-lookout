@@ -8,7 +8,7 @@ const OPT={hours:[['full','Full time'],['part','Part time'],['seasonal','Seasona
 towns:[['Billings','Billings'],['Lockwood','Lockwood'],['Laurel','Laurel'],['Huntley','Huntley'],['Shepherd','Shepherd'],['Worden','Worden'],['Park City','Park City'],['Columbus','Columbus'],['Hardin','Hardin'],['Remote','Work from home']]};
 const TIER={3:'Apply for this now!',2:'Worth a good look',1:'Ehh, you might like this, take a look'};
 const LEVEL={top:'Only “Apply for this now!”',mid:'Both “Apply for this now!” and “Worth a good look”',none:'Nothing, I’ll check the page'};
-const SCANS=[[6,42],[11,42],[14,42],[17,42],[20,42]];
+const SCANS=[[7,15],[11,48],[17,15]];
 const blank={name:'',resume:'',file:'',rid:'',pay:18,unit:'hour',hours:['full','part'],shifts:['days'],towns:['Billings','Lockwood','Laurel','Huntley','Shepherd'],titles:'',notTitles:[],want:'',avoid:'',level:'top',done:false,updatedAt:''};
 let key,sync,alerts,p={...blank},data={jobs:[]},marks={},view='jobs',step=0,edit=false,tested=false;
 const ls={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
