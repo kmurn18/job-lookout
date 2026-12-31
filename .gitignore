@@ -1,0 +1,3 @@
+state.json
+*.secret
+node_modules
