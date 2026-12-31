@@ -56,11 +56,15 @@ function home(){
   ${none?'<div class="note"><b>No résumé right now.</b><p>Add one and the next check looks for jobs that suit it.</p><button class="go" data-edit="0">Add a résumé</button></div>':!got?`<div class="note"><b>${data.scan?.at?'Your changes are in.':'You’re all set.'}</b><p>The next check reads what you sent and looks for jobs. ${p.level==='none'?'Come back after that.':'Your phone buzzes if a strong match turns up.'}</p>${!data.scan?.at&&!navigator.standalone&&(iphone||android)?`<p><b>Keep this page handy:</b> ${iphone?'tap Share, then Add to Home Screen.':'open the browser menu, then tap Add to Home screen.'}</p>`:''}</div>`:''}
   ${best?`<div class="top"><b>${TIER[best.r.t]}</b><h3>${esc(best.title)}</h3><p>${place(best)}</p><p class="pick">${esc(best.payText||'Pay not listed')}</p>${body(best)}</div>`:''}
   ${[3,2,1].map(t=>{const l=rest.filter(j=>j.r.t===t);return l.length?`<h2>${TIER[t]}</h2><div>${l.map(line).join('')}</div>`:''}).join('')}
-  ${got&&!none&&!live.length?`<div class="note"><b>Nothing new right now.</b><p>Lower pay, more towns or more hours will bring in more.</p><button data-edit="1">Change what I want</button></div>`:''}`}
+  ${got&&!none&&!live.length?`<div class="note"><b>Nothing new right now.</b><p>Lower pay, more towns or more hours will bring in more.</p><button data-edit="1">Change what I want</button></div>`:''}
+  ${hiddenJobs().length?`<button class="plain wide" data-view="hidden">Hidden jobs (${hiddenJobs().length})</button>`:''}`}
+const hiddenJobs=()=>data.jobs.filter(j=>!j.closed&&state(j)==='hidden');
+function hidden(){const l=hiddenJobs();return`<h1>Hidden jobs</h1><p class="soft">Hiding a job only hides that one. Bring any of them back here.</p>${l.map(j=>`<div class="hid"><div><b>${esc(j.title)}</b><span>${place(j)}</span></div><button data-back="${esc(j.id)}">Bring back</button></div>`).join('')}${l.length>1?'<button class="wide" data-back="all">Bring them all back</button>':''}${l.length?'':'<p>Nothing is hidden right now.</p>'}`}
 function saved(){const g=s=>data.jobs.filter(j=>state(j)===s),a=g('saved'),b=g('applied');return`<h1>Saved</h1>${a.length?a.map(line).join(''):'<p class="soft">Jobs you save show up here.</p>'}${b.length?`<h2>Applied</h2>${b.map(line).join('')}`:''}`}
 function settings(){const ab=data.about||{},t=arr(ab.titles).filter(x=>!p.notTitles.includes(x));
-  return`<h1>Settings</h1><div class="set"><button data-edit="0">Résumé <span>${esc(p.file||(p.resume?'Added':'Not added'))}</span></button><button data-edit="1">What I want <span>${pay()}, ${p.towns.length} towns</span></button><button data-edit="2">Phone alerts <span>${p.level==='none'?'Off':p.level==='mid'?'Good and great matches':'Great matches only'}</span></button></div>
+  return`<h1>Settings</h1><div class="set"><button data-edit="0">Résumé <span>${esc(p.file||(p.resume?'Added':'Not added'))}</span></button><button data-edit="1">What I want <span>${pay()}, ${p.towns.length} towns</span></button><button data-edit="2">Phone alerts <span>${p.level==='none'?'Off':p.level==='mid'?'Good and great matches':'Great matches only'}</span></button><button data-view="hidden">Hidden jobs <span>${hiddenJobs().length||'None'}</span></button></div>
   ${t.length?`<h2>Jobs it’s looking for</h2><p class="soft">Worked out from your résumé. Tap any you don’t want.</p><div class="chips">${t.map(x=>`<button data-not="${esc(x)}">${esc(x)} ✕</button>`).join('')}</div>`:''}
+  ${p.notTitles.length?`<h2>Turned off</h2><p class="soft">It isn’t looking for these. Tap one to turn it back on.</p><div class="chips">${p.notTitles.map(x=>`<button data-want="${esc(x)}">${esc(x)} +</button>`).join('')}</div>`:''}
   <h2>Your privacy</h2><p class="soft">Your résumé is locked with the code in your personal link. Email addresses and phone numbers are taken out first. Anyone with your link can open this page, so don’t post it. The person who set this up can see what you save.</p>`}
 const bar=()=>edit?'':`<div class="steps" role="img" aria-label="Step ${step+1} of 3">${[0,1,2].map(i=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div>`;
 /* A résumé is needed to finish setup; later it can be left empty. */
@@ -79,21 +83,22 @@ const STEP=[()=>`<h1>${edit?'Your résumé':'Let’s find you a job'}</h1><p cla
   <li><h2>Connect it</h2>${android?`<a class="btn go" href="ntfy://ntfy.sh/${alerts}?display=Job%20lookout">Connect ntfy</a><p class="soft">Didn’t open? Copy this name, tap + in ntfy and paste it.</p>`:'<p>Copy this name. In ntfy, tap <b>+</b>, paste it and tap Subscribe.</p>'}<code id="topic">${alerts}</code><button id="copy">Copy the name</button></li>
   <li><h2>Try it</h2><p>In ntfy, open the name you just added. Tap the <b>⋮</b> or <b>…</b> menu, then <b>Send test notification</b>. Your phone should buzz.</p><button id="test">Check it’s connected</button><p id="tmsg" role="status"></p></li></ol>
   <label for="level">Buzz me for</label><select id="level" data-t="level">${Object.entries(LEVEL).map(([k,v])=>`<option value="${k}" ${p.level===k?'selected':''}>${v}</option>`).join('')}</select>${foot('Finish')}`];
-function render(top){const setup=!p.done||edit;document.body.classList.toggle('setup',setup);app.innerHTML=setup?bar()+STEP[step]():{jobs:home,saved,settings}[view]();
+function render(top){const setup=!p.done||edit;document.body.classList.toggle('setup',setup);app.innerHTML=setup?bar()+STEP[step]():{jobs:home,saved,settings,hidden}[view]();
   $('nav').hidden=setup;$('nav').innerHTML=[['jobs','Jobs'],['saved','Saved'],['settings','Settings']].map(([v,n])=>`<button data-view="${v}" ${v===view?'aria-current="page"':''}>${n}</button>`).join('');if(top){scrollTo(0,0);app.focus({preventScroll:true})}}
 let tt;function toast(h,ms=5000){clearTimeout(tt);$('toast').innerHTML=h;$('toast').hidden=false;tt=setTimeout(()=>$('toast').hidden=true,ms)}
 const scrub=t=>t.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g,'[email removed]').replace(/(\+?1[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}\b/g,'[phone removed]').slice(0,12000);
 async function save(){p.resume=scrub(p.resume);p.updatedAt=new Date().toISOString();keep();await send()}
-let mt;function mark(id,s,why){marks[id]={state:s,why:why||'',at:new Date().toISOString()};keep();render();clearTimeout(mt);mt=setTimeout(()=>send().then(()=>ls.set('jl-unsent',''),()=>ls.set('jl-unsent','1')),2500);ls.set('jl-unsent','1')}
+let mt;function mark(id,s){marks[id]={state:s,at:new Date().toISOString()};keep();render();clearTimeout(mt);mt=setTimeout(()=>send().then(()=>ls.set('jl-unsent',''),()=>ls.set('jl-unsent','1')),2500);ls.set('jl-unsent','1')}
 let before;
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.view){view=d.view;return render(1)}
   if(d.edit){before=JSON.stringify(p);step=+d.edit;edit=true;return render(1)}
   if(d.chip){const l=p[d.chip],on=!l.includes(d.v);p[d.chip]=on?[...l,d.v]:l.filter(x=>x!==d.v);b.setAttribute('aria-pressed',on);return keep()}
   if(d.pay){p.pay=Math.max(0,Math.min(150,Math.round(+p.pay||0)+ +d.pay));$('payout').textContent=pay();return keep()}
-  if(d.why){mark(d.id,'hidden',d.why);return toast('<span>Got it. The next check will use that.</span>',2500)}
+  if(d.back){for(const id of d.back==='all'?hiddenJobs().map(j=>j.id):[d.back])mark(id,'');return toast(`<span>${d.back==='all'?'They’re all back.':'It’s back on your list.'}</span>`,2500)}
+  if(d.want){p.notTitles=p.notTitles.filter(x=>x!==d.want);render();try{await save()}catch{toast('<span>That didn’t send. Check your signal and try again.</span>')}return}
   if(d.undo){mark(d.undo,'');$('toast').hidden=true;return}
-  if('mark' in d){const id=b.parentNode.dataset.id;mark(id,d.mark);if(d.mark==='hidden')toast('<span>Hidden. What was off?</span>'+['Pay','Hours','Too far','Not my thing'].map(w=>`<button data-why="${w}" data-id="${esc(id)}">${w}</button>`).join('')+`<button data-undo="${esc(id)}">Undo</button>`,12000);else toast(`<span>${d.mark==='saved'?'Saved.':d.mark==='applied'?'Nice. Good luck!':'Undone.'}</span>`,2500);return}
+  if('mark' in d){const id=b.parentNode.dataset.id;mark(id,d.mark);if(d.mark==='hidden')toast(`<span>Hidden. You’ll still see similar jobs.</span><button data-undo="${esc(id)}">Undo</button>`,7000);else toast(`<span>${d.mark==='saved'?'Saved.':d.mark==='applied'?'Nice. Good luck!':'Undone.'}</span>`,2500);return}
   if(d.not){p.notTitles=[...p.notTitles,d.not];render();try{await save()}catch{toast('<span>That didn’t send. Check your signal and try again.</span>')}return}
   if(b.id==='pick')return $('file').click();
   if(b.id==='unpick'){p.resume='';p.file='';p.rid=new Date().toISOString();keep();render();$('fmsg').textContent=edit?'Removed. Tap Save to keep it that way.':'Removed.';return $('pick').focus()}

@@ -23,11 +23,12 @@ else if(cmd==='pull'){
   const v=code==='200'&&JSON.parse(res.slice(0,cut)).fields?.v?.stringValue;
   if(v){const o=await open(v);
     if(o.profile&&(o.profile.updatedAt||'')>(st.profile?.updatedAt||'')){
-      // A different résumé: drop matches made for the old one, except jobs that were saved or applied to.
+      // A different résumé: drop matches made for the old one, except jobs that were saved, applied to or hidden.
       if(st.profile&&(o.profile.rid||'')!==(st.profile.rid||''))swapped=true;
       st.profile=o.profile;news++}
     for(const[k,m]of Object.entries(o.marks||{}))if(!st.marks[k]||m.at>st.marks[k].at){st.marks[k]=m;news++}}
-  if(swapped){st.about=null;st.jobs=st.jobs.filter(j=>['saved','applied'].includes(st.marks[j.id]?.state))}
+  if(swapped){st.about=null;st.jobs=st.jobs.filter(j=>['saved','applied','hidden'].includes(st.marks[j.id]?.state))}
+  for(const m of Object.values(st.marks))delete m.why; // hiding a job says nothing about similar jobs
   writeFileSync(file,JSON.stringify(st,null,1));console.log(JSON.stringify({alerts,hasProfile:!!(st.profile?.done&&st.profile.resume?.trim()),newFromPhone:news,jobs:st.jobs.length}));
 }else if(cmd==='push'){const st=JSON.parse(readFileSync(file,'utf8'));if(!Array.isArray(st.jobs))throw Error('jobs must be a list');writeFileSync(data,await seal(st)+'\n');console.log('data.enc written')}
 else throw Error('Use pull, push or topics');
