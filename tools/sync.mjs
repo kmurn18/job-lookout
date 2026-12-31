@@ -17,11 +17,15 @@ const data=new URL('../data.enc',import.meta.url);
 if(cmd==='topics')console.log(JSON.stringify({sync,alerts}));
 else if(cmd==='pull'){
   const st={profile:null,marks:{},jobs:[],about:null,scan:null,...(existsSync(data)&&readFileSync(data,'utf8').trim()?await open(readFileSync(data,'utf8')):{})};
-  const text=execFileSync('curl',['-sS','--fail','-m','30',`${NTFY}/${sync}/json?poll=1&since=all`],{encoding:'utf8',maxBuffer:5e7}),g={};let news=0;
+  const text=execFileSync('curl',['-sS','--fail','-m','30',`${NTFY}/${sync}/json?poll=1&since=all`],{encoding:'utf8',maxBuffer:5e7}),g={};let news=0,swapped=false;
   for(const l of text.split('\n')){if(!l)continue;const m=/^v1\.([\w-]+)\.(\d+)\.(\d+)\.([\w-]+)$/.exec(JSON.parse(l).message||'');if(m){(g[m[1]]??=[])[m[2]]=m[4];g[m[1]].n=+m[3]}}
   for(const x of Object.values(g)){if(x.filter(Boolean).length!==x.n)continue;let o;try{o=await open(x.join(''))}catch{continue}
-    if(o.profile&&(o.profile.updatedAt||'')>(st.profile?.updatedAt||'')){st.profile=o.profile;news++}
+    if(o.profile&&(o.profile.updatedAt||'')>(st.profile?.updatedAt||'')){
+      // A different résumé: drop matches made for the old one, except jobs that were saved or applied to.
+      if(st.profile&&(o.profile.rid||'')!==(st.profile.rid||''))swapped=true;
+      st.profile=o.profile;news++}
     for(const[k,m]of Object.entries(o.marks||{}))if(!st.marks[k]||m.at>st.marks[k].at){st.marks[k]=m;news++}}
-  writeFileSync(file,JSON.stringify(st,null,1));console.log(JSON.stringify({alerts,hasProfile:!!st.profile?.done,newFromPhone:news,jobs:st.jobs.length}));
+  if(swapped){st.about=null;st.jobs=st.jobs.filter(j=>['saved','applied'].includes(st.marks[j.id]?.state))}
+  writeFileSync(file,JSON.stringify(st,null,1));console.log(JSON.stringify({alerts,hasProfile:!!(st.profile?.done&&st.profile.resume?.trim()),newFromPhone:news,jobs:st.jobs.length}));
 }else if(cmd==='push'){const st=JSON.parse(readFileSync(file,'utf8'));if(!Array.isArray(st.jobs))throw Error('jobs must be a list');writeFileSync(data,await seal(st)+'\n');console.log('data.enc written')}
 else throw Error('Use pull, push or topics');

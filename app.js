@@ -9,7 +9,7 @@ towns:[['Billings','Billings'],['Lockwood','Lockwood'],['Laurel','Laurel'],['Hun
 const TIER={3:'Apply for this now!',2:'Worth a good look',1:'Ehh, you might like this, take a look'};
 const LEVEL={top:'Only “Apply for this now!”',mid:'Both “Apply for this now!” and “Worth a good look”',none:'Nothing, I’ll check the page'};
 const SCANS=[[6,42],[11,42],[14,42],[17,42],[20,42]];
-const blank={name:'',resume:'',file:'',pay:18,unit:'hour',hours:['full','part'],shifts:['days'],towns:['Billings','Lockwood','Laurel','Huntley','Shepherd'],titles:'',notTitles:[],want:'',avoid:'',level:'top',done:false,updatedAt:''};
+const blank={name:'',resume:'',file:'',rid:'',pay:18,unit:'hour',hours:['full','part'],shifts:['days'],towns:['Billings','Lockwood','Laurel','Huntley','Shepherd'],titles:'',notTitles:[],want:'',avoid:'',level:'top',done:false,updatedAt:''};
 let key,sync,alerts,p={...blank},data={jobs:[]},marks={},view='jobs',step=0,edit=false,tested=false;
 const ls={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
 const b64=u=>{let s='';u.forEach(c=>s+=String.fromCharCode(c));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
@@ -50,25 +50,28 @@ function body(j){const m=marks[j.id]?.state,facts=[names('hours',j.hours),names(
 const line=j=>`<details data-job="${esc(j.id)}"><summary><b>${esc(j.title)}</b><em>${esc(j.payText||'Pay not listed')}</em><span>${place(j)}</span></summary><div>${body(j)}</div></details>`;
 const state=j=>marks[j.id]?.state||'';
 function home(){
-  const live=data.jobs.filter(j=>!j.closed&&!state(j)).map(j=>({...j,r:rank(j)})).filter(j=>j.r.t).sort((a,b)=>b.r.s-a.r.s),best=live[0]?.r.t>1?live[0]:null,rest=live.filter(j=>j!==best),h=new Date().getHours();
+  const none=!p.resume.trim(),same=(data.profile?.rid||'')===(p.rid||'');
+  const live=(none||!same?[]:data.jobs).filter(j=>!j.closed&&!state(j)).map(j=>({...j,r:rank(j)})).filter(j=>j.r.t).sort((a,b)=>b.r.s-a.r.s),best=live[0]?.r.t>1?live[0]:null,rest=live.filter(j=>j!==best),h=new Date().getHours();
   const got=data.scan?.at&&data.scan.at>p.updatedAt;
   return`<h1>${h<12?'Morning':h<17?'Afternoon':'Evening'}${p.name?', '+esc(p.name):''}</h1><p class="soft">${got?`Checked ${ago(data.scan.at)}. `:''}Next check is ${next()}.</p>
-  ${!got?`<div class="note"><b>${data.scan?.at?'Your changes are in.':'You’re all set.'}</b><p>The next check reads what you sent and looks for jobs. ${p.level==='none'?'Come back after that.':'Your phone buzzes if a strong match turns up.'}</p>${!data.scan?.at&&!navigator.standalone&&(iphone||android)?`<p><b>Keep this page handy:</b> ${iphone?'tap Share, then Add to Home Screen.':'open the browser menu, then tap Add to Home screen.'}</p>`:''}</div>`:''}
+  ${none?'<div class="note"><b>No résumé right now.</b><p>Add one and the next check looks for jobs that suit it.</p><button class="go" data-edit="0">Add a résumé</button></div>':!got?`<div class="note"><b>${data.scan?.at?'Your changes are in.':'You’re all set.'}</b><p>The next check reads what you sent and looks for jobs. ${p.level==='none'?'Come back after that.':'Your phone buzzes if a strong match turns up.'}</p>${!data.scan?.at&&!navigator.standalone&&(iphone||android)?`<p><b>Keep this page handy:</b> ${iphone?'tap Share, then Add to Home Screen.':'open the browser menu, then tap Add to Home screen.'}</p>`:''}</div>`:''}
   ${best?`<div class="top"><b>${TIER[best.r.t]}</b><h3>${esc(best.title)}</h3><p>${place(best)}</p><p class="pick">${esc(best.payText||'Pay not listed')}</p>${body(best)}</div>`:''}
   ${[3,2,1].map(t=>{const l=rest.filter(j=>j.r.t===t);return l.length?`<h2>${TIER[t]}</h2><div>${l.map(line).join('')}</div>`:''}).join('')}
-  ${got&&!live.length?`<div class="note"><b>Nothing new right now.</b><p>Lower pay, more towns or more hours will bring in more.</p><button data-edit="1">Change what I want</button></div>`:''}`}
+  ${got&&!none&&!live.length?`<div class="note"><b>Nothing new right now.</b><p>Lower pay, more towns or more hours will bring in more.</p><button data-edit="1">Change what I want</button></div>`:''}`}
 function saved(){const g=s=>data.jobs.filter(j=>state(j)===s),a=g('saved'),b=g('applied');return`<h1>Saved</h1>${a.length?a.map(line).join(''):'<p class="soft">Jobs you save show up here.</p>'}${b.length?`<h2>Applied</h2>${b.map(line).join('')}`:''}`}
 function settings(){const ab=data.about||{},t=arr(ab.titles).filter(x=>!p.notTitles.includes(x));
   return`<h1>Settings</h1><div class="set"><button data-edit="0">Résumé <span>${esc(p.file||(p.resume?'Added':'Not added'))}</span></button><button data-edit="1">What I want <span>${pay()}, ${p.towns.length} towns</span></button><button data-edit="2">Phone alerts <span>${p.level==='none'?'Off':p.level==='mid'?'Good and great matches':'Great matches only'}</span></button></div>
   ${t.length?`<h2>Jobs it’s looking for</h2><p class="soft">Worked out from your résumé. Tap any you don’t want.</p><div class="chips">${t.map(x=>`<button data-not="${esc(x)}">${esc(x)} ✕</button>`).join('')}</div>`:''}
   <h2>Your privacy</h2><p class="soft">Your résumé is locked with the code in your personal link. Email addresses and phone numbers are taken out first. Anyone with your link can open this page, so don’t post it. The person who set this up can see what you save.</p>`}
 const bar=()=>edit?'':`<div class="steps" role="img" aria-label="Step ${step+1} of 3">${[0,1,2].map(i=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div>`;
+/* A résumé is needed to finish setup; later it can be left empty. */
+const tooShort=()=>{const n=p.resume.trim().length;return n<40&&!(edit&&!n)};
 const foot=(l,off)=>`<button class="go wide" id="next" ${off?'disabled':''}>${edit?'Save':l}</button>${edit?'<button class="plain wide" id="cancel">Cancel</button>':step?'<button class="plain wide" id="back">Back</button>':''}`;
 const iphone=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),android=/Android/.test(navigator.userAgent);
 const STEP=[()=>`<h1>${edit?'Your résumé':'Let’s find you a job'}</h1><p class="soft">${edit?'Swap it any time.':'Add your résumé and it works out which jobs around Billings suit you.'}</p>
   <label for="name">Your first name</label><input type="text" id="name" data-t="name" autocomplete="given-name" value="${esc(p.name)}">
-  <span class="lab">Your résumé</span><input type="file" id="file" accept=".pdf,.docx,.txt" hidden><button class="drop ${p.resume?'ok':''}" id="pick">${p.resume?`${esc(p.file||'Résumé added')}<small>Tap to replace it</small>`:'Upload your résumé<small>PDF or Word</small>'}</button><p id="fmsg" role="status"></p>
-  <details><summary><b>${p.resume?'Read or edit the text':'Paste it instead'}</b></summary><div><textarea id="resume" data-t="resume" rows="9" aria-label="Résumé text">${esc(p.resume)}</textarea></div></details>${foot('Next',p.resume.trim().length<40)}`,
+  <span class="lab">Your résumé</span><input type="file" id="file" accept=".pdf,.docx,.txt" hidden><button class="drop ${p.resume?'ok':''}" id="pick">${p.resume?`${esc(p.file||'Résumé added')}<small>Tap to replace it</small>`:'Upload your résumé<small>PDF or Word</small>'}</button>${p.resume?'<button class="plain" id="unpick">Remove this résumé</button>':''}<p id="fmsg" role="status"></p>
+  <details><summary><b>${p.resume?'Read or edit the text':'Paste it instead'}</b></summary><div><textarea id="resume" data-t="resume" rows="9" aria-label="Résumé text">${esc(p.resume)}</textarea></div></details>${foot('Next',tooShort())}`,
 ()=>`<h1>What works for you?</h1><span class="lab">Lowest pay you’d take</span><div class="pay"><button data-pay="-1" aria-label="Lower">−</button><output id="payout">${pay()}</output><button data-pay="1" aria-label="Higher">+</button></div>
   <span class="lab">Hours</span>${chips('hours')}<span class="lab">Shifts</span>${chips('shifts')}<span class="lab">Where</span>${chips('towns')}
   <details><summary><b>Anything else?</b></summary><div><label for="titles">Jobs you’d love</label><input type="text" id="titles" data-t="titles" placeholder="Front desk, vet assistant…" value="${esc(p.titles)}"><label for="want">What makes a job great?</label><textarea id="want" data-t="want" rows="2">${esc(p.want)}</textarea><label for="avoid">What do you never want to see?</label><textarea id="avoid" data-t="avoid" rows="2">${esc(p.avoid)}</textarea></div></details>${foot('Next')}`,
@@ -94,6 +97,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   if('mark' in d){const id=b.parentNode.dataset.id;mark(id,d.mark);if(d.mark==='hidden')toast('<span>Hidden. What was off?</span>'+['Pay','Hours','Too far','Not my thing'].map(w=>`<button data-why="${w}" data-id="${esc(id)}">${w}</button>`).join('')+`<button data-undo="${esc(id)}">Undo</button>`,12000);else toast(`<span>${d.mark==='saved'?'Saved.':d.mark==='applied'?'Nice. Good luck!':'Undone.'}</span>`,2500);return}
   if(d.not){p.notTitles=[...p.notTitles,d.not];render();try{await save()}catch{toast('<span>That didn’t send. Check your signal and try again.</span>')}return}
   if(b.id==='pick')return $('file').click();
+  if(b.id==='unpick'){p.resume='';p.file='';p.rid=new Date().toISOString();keep();render();$('fmsg').textContent=edit?'Removed. Tap Save to keep it that way.':'Removed.';return $('pick').focus()}
   if(b.id==='copy')return navigator.clipboard.writeText(alerts).then(()=>b.textContent='Copied',()=>{getSelection().selectAllChildren($('topic'));b.textContent='Press Copy'});
   if(b.id==='test'){b.disabled=true;$('tmsg').textContent='Sending…';try{const r=await fetch(NTFY,{method:'POST',body:JSON.stringify({topic:alerts,title:'It works!',message:'Job lookout will buzz you like this when a good job turns up.',priority:4})});if(!r.ok)throw 0;tested=true;keep();$('tmsg').textContent='Sent. No buzz within a minute? Check that ntfy has the exact name above and that notifications are allowed.'}catch{$('tmsg').textContent='That didn’t send. Wait a minute and try again.'}b.disabled=false;return}
   if(b.id==='back'){step--;return render(1)}
@@ -102,12 +106,12 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
     const first=!p.done;b.disabled=true;b.textContent='Saving…';p.done=true;try{await save();ls.set('jl-unsent','');edit=false;view=first?'jobs':'settings';render(1);if(!first)toast('<span>Saved.</span>',2500)}
     catch{if(first)p.done=false;b.disabled=false;b.textContent='Try again';toast('<span>That didn’t send. Check your signal and try again.</span>')}}
 });
-app.addEventListener('input',e=>{const k=e.target.dataset.t;if(!k)return;p[k]=e.target.value;if(k==='resume'){p.file='';$('next').disabled=p.resume.trim().length<40}keep()});
+app.addEventListener('input',e=>{const k=e.target.dataset.t;if(!k)return;p[k]=e.target.value;if(k==='resume'){p.file='';$('next').disabled=tooShort()}keep()});
 const lib=(u,g)=>window[g]?Promise.resolve(window[g]):new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=()=>ok(window[g]);s.onerror=no;document.head.append(s)});
 app.addEventListener('change',async e=>{if(e.target.id!=='file')return;const f=e.target.files[0];if(!f)return;$('fmsg').textContent='Reading it…';
   try{let t='';if(/\.pdf$/i.test(f.name)){const L=await lib('vendor/pdf.min.js','pdfjsLib');L.GlobalWorkerOptions.workerSrc='vendor/pdf.worker.min.js';const d=await L.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;for(let i=1;i<=d.numPages;i++)t+=(await(await d.getPage(i)).getTextContent()).items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('')+'\n'}
     else if(/\.docx$/i.test(f.name))t=(await(await lib('vendor/mammoth.browser.min.js','mammoth')).extractRawText({arrayBuffer:await f.arrayBuffer()})).value;else t=await f.text();
-    t=t.replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n').trim();if(t.length<40)throw 0;p.resume=scrub(t);p.file=f.name.slice(0,60);keep();render()}
+    t=t.replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n').trim();if(t.length<40)throw 0;p.resume=scrub(t);p.file=f.name.slice(0,60);p.rid=new Date().toISOString();keep();render()}
   catch{$('fmsg').textContent='Couldn’t read that one. If it’s a scan or photo, paste the text instead.'}});
 async function load(){try{const r=await fetch('data.enc?'+Date.now(),{cache:'no-store'});if(r.ok){const s=(await r.text()).trim();if(s){data={jobs:[],...await open(s)};merge(data)}}}catch{}
   try{for(const o of await pending())merge(o)}catch{}
